@@ -1,0 +1,150 @@
+import { auth } from "@/auth";
+import { adminRtdb } from "@/lib/firebase/admin";
+import { DEFAULT_DEVICE_SETTINGS } from "@/lib/schemas";
+import { devicesCollection, serializeDoc, usersCollection } from "@/lib/mongo-collections";
+import { connectMongo } from "@/lib/mongoose";
+import { Device } from "@/models/device.model";
+import { AdminNotification } from "@/models/adminNotification.model";
+import { pushAdminRegistrationEvent } from "@/lib/rtdb-admin-events";
+
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
+/** Count presence nodes where isOnline is true (may include non-registered clients). */
+async function countOnlineFromPresence() {
+  const snap = await adminRtdb.ref("presence").get();
+  const val = snap.val() ?? {};
+  let onlineUsers = 0;
+  for (const key of Object.keys(val)) {
+    if (val[key]?.isOnline) onlineUsers += 1;
+  }
+  return onlineUsers;
+}
+
+export async function GET(request) {
+  const session = await auth();
+  if (!session?.user) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  let page = parseInt(searchParams.get("page") ?? "1", 10);
+  let pageSize = parseInt(searchParams.get("pageSize") ?? String(DEFAULT_PAGE_SIZE), 10);
+  if (!Number.isFinite(page) || page < 1) page = 1;
+  if (!Number.isFinite(pageSize) || pageSize < 1) pageSize = DEFAULT_PAGE_SIZE;
+  pageSize = Math.min(pageSize, MAX_PAGE_SIZE);
+
+  const coll = await devicesCollection();
+  const usersColl = await usersCollection();
+  const [totalDevices, onlineUsers, docs] = await Promise.all([
+    coll.countDocuments({}),
+    countOnlineFromPresence(),
+    coll
+      .find({})
+      .sort({ updatedAt: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .toArray(),
+  ]);
+
+  const ids = docs.map((d) => String(d._id));
+  const userCountAgg =
+    ids.length > 0
+      ? await usersColl
+          .aggregate([
+            { $match: { deviceId: { $in: ids } } },
+            { $group: { _id: "$deviceId", userCount: { $sum: 1 } } },
+          ])
+          .toArray()
+      : [];
+  const userCountByDevice = new Map(userCountAgg.map((x) => [String(x._id), x.userCount]));
+
+  // Offline = registered devices minus RTDB online count (RTDB may include extras; offline clamped).
+  const offlineUsers = Math.max(0, totalDevices - onlineUsers);
+  const totalPages = Math.max(1, Math.ceil(totalDevices / pageSize));
+
+  const devices = docs.map((d) => ({
+    ...serializeDoc(d),
+    userCount: userCountByDevice.get(String(d._id)) ?? 0,
+  }));
+  return Response.json({
+    devices,
+    totalDevices,
+    onlineUsers,
+    offlineUsers,
+    page,
+    pageSize,
+    totalPages,
+  });
+}
+
+export async function POST(request) {
+  const body = await request.json();
+  const { deviceId, deviceModel, platform, fcmToken } = body ?? {};
+
+  if (!deviceId || !deviceModel || !platform) {
+    return Response.json({ error: "deviceId, deviceModel and platform are required" }, { status: 400 });
+  }
+
+  const id = String(deviceId).trim();
+  if (!id || id === "unknown-device") {
+    return Response.json({ error: "Invalid deviceId" }, { status: 400 });
+  }
+
+  await connectMongo();
+  const prior = await Device.findById(id).select("_id").lean();
+
+  const now = new Date();
+  const setFields = {
+    deviceModel,
+    platform,
+    fcmToken: fcmToken ?? null,
+    updatedAt: now,
+  };
+
+  await Device.findOneAndUpdate(
+    { _id: id },
+    {
+      $set: setFields,
+      $setOnInsert: {
+        _id: id,
+        settings: { ...DEFAULT_DEVICE_SETTINGS },
+        createdAt: now,
+      },
+    },
+    { upsert: true },
+  );
+
+  if (!prior) {
+    const title = "New device registered";
+    const idSnippet = String(id);
+    const bodyText = `${deviceModel} · ${idSnippet.slice(0, 24)}${idSnippet.length > 24 ? "…" : ""}`;
+    try {
+      await AdminNotification.create({
+        type: "device_registered",
+        deviceId: id,
+        title,
+        body: bodyText,
+      });
+    } catch (err) {
+      console.error("AdminNotification.create failed:", err);
+    }
+    try {
+      await pushAdminRegistrationEvent({
+        deviceId: id,
+        title,
+        body: bodyText,
+        deviceModel,
+        platform,
+      });
+    } catch (err) {
+      console.error("pushAdminRegistrationEvent failed:", err);
+    }
+  }
+
+  return Response.json({
+    ok: true,
+    deviceId: id,
+    isNewDevice: !prior,
+  });
+}

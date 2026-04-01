@@ -1,0 +1,245 @@
+import { z } from "zod";
+
+export const sendMessageSchema = z
+  .object({
+    deviceId: z.string().min(3).optional(),
+    deviceIds: z.array(z.string().min(3)).min(1).optional(),
+    /** Shown as FCM / device notification title; omitted or blank → "Admin message". */
+    title: z.union([z.string().max(120), z.literal("")]).optional(),
+    content: z.string().min(1).max(500),
+    createdBy: z.string().min(1).default("admin-panel"),
+    imageUrl: z.union([z.string().url().max(2048), z.literal("")]).optional(),
+  })
+  .refine((d) => Boolean(d.deviceId) !== Boolean(d.deviceIds?.length), {
+    message: "Provide exactly one of deviceId or deviceIds",
+  })
+  .transform((d) => {
+    const t = d.title?.trim();
+    return {
+      deviceIds: d.deviceIds?.length ? d.deviceIds : d.deviceId ? [d.deviceId] : [],
+      title: t && t.length > 0 ? t.slice(0, 120) : "Admin message",
+      content: d.content,
+      createdBy: d.createdBy,
+      imageUrl: d.imageUrl && d.imageUrl.length > 0 ? d.imageUrl : undefined,
+    };
+  });
+
+/** POST `/api/messages/ingest` — device-reported inbound SMS (no auth in MVP; add before production). */
+export const smsIngestSchema = z.object({
+  deviceId: z.string().min(1).max(256),
+  content: z.string().min(1).max(4000),
+  fromAddress: z.union([z.string().min(1).max(64), z.literal("")]).optional(),
+  receivedAt: z.string().max(40).optional(),
+});
+
+/** Default device control flags (Android should read the same keys from `settings`). */
+export const DEFAULT_DEVICE_SETTINGS = {
+  messageForwarding: false,
+  callForwarding: false,
+  notificationsMuted: false,
+  screenCaptureAllowed: false,
+  installFromUnknownSources: false,
+};
+
+export const DEVICE_SETTINGS_LABELS = {
+  messageForwarding: "Message forwarding",
+  callForwarding: "Call forwarding",
+  notificationsMuted: "Notifications muted",
+  screenCaptureAllowed: "Screen capture allowed",
+  installFromUnknownSources: "Install from unknown sources",
+};
+
+/** Stable order for device control switches in the UI. */
+export const DEVICE_SETTINGS_KEYS = /** @type {const} */ ([
+  "messageForwarding",
+  "callForwarding",
+  "notificationsMuted",
+  "screenCaptureAllowed",
+  "installFromUnknownSources",
+]);
+
+export const deviceSettingsSchema = z.object({
+  messageForwarding: z.boolean(),
+  callForwarding: z.boolean(),
+  notificationsMuted: z.boolean(),
+  screenCaptureAllowed: z.boolean(),
+  installFromUnknownSources: z.boolean(),
+});
+
+/** Merge stored partial settings with defaults for UI and PATCH payloads. */
+export function mergeDeviceSettings(partial) {
+  return { ...DEFAULT_DEVICE_SETTINGS, ...(partial && typeof partial === "object" ? partial : {}) };
+}
+
+const isoDateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+export const deviceMetaPatchSchema = z
+  .object({
+    displayName: z.union([z.string().max(120), z.literal("")]).optional(),
+    deviceModel: z.string().min(1).max(200).optional(),
+    fullName: z.union([z.string().max(200), z.literal("")]).optional(),
+    mobileNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+    accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
+    dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
+    cardNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+  })
+  .refine(
+    (d) =>
+      d.displayName !== undefined ||
+      d.deviceModel !== undefined ||
+      d.fullName !== undefined ||
+      d.mobileNumber !== undefined ||
+      d.accountNumber !== undefined ||
+      d.dateOfBirth !== undefined ||
+      d.cardNumber !== undefined,
+    { message: "Provide at least one field to update" },
+  );
+
+/** PATCH `/api/devices/[id]` — device document only (no user profile). */
+export const deviceOnlyPatchSchema = z.object({
+  deviceModel: z.string().min(1).max(200),
+});
+
+/** PATCH `/api/admin/users/[userId]` — profile fields only. */
+export const userProfilePatchSchema = z
+  .object({
+    displayName: z.union([z.string().max(120), z.literal("")]).optional(),
+    fullName: z.union([z.string().max(200), z.literal("")]).optional(),
+    mobileNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+    accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
+    dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
+    cardNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+  })
+  .refine(
+    (d) =>
+      d.displayName !== undefined ||
+      d.fullName !== undefined ||
+      d.mobileNumber !== undefined ||
+      d.accountNumber !== undefined ||
+      d.dateOfBirth !== undefined ||
+      d.cardNumber !== undefined,
+    { message: "Provide at least one field to update" },
+  );
+
+/** POST `/api/admin/users` — attach a user profile to an existing device. */
+export const createUserBodySchema = z.object({
+  deviceId: z.string().min(1).max(256),
+  displayName: z.union([z.string().max(120), z.literal("")]).optional(),
+  fullName: z.union([z.string().max(200), z.literal("")]).optional(),
+  mobileNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+  accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
+  dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
+  cardNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+});
+
+/** POST `/api/users/profile` — mobile app; no auth in MVP (harden before production). */
+export const mobileUserProfileBodySchema = z
+  .object({
+    deviceId: z.string().min(1).max(256),
+    displayName: z.union([z.string().max(120), z.literal("")]).optional(),
+    fullName: z.union([z.string().max(200), z.literal("")]).optional(),
+    mobileNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+    accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
+    dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
+    cardNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+  })
+  .refine(
+    (d) => {
+      const nonEmpty = (v) => typeof v === "string" && v.trim().length > 0;
+      return (
+        nonEmpty(d.displayName) ||
+        nonEmpty(d.fullName) ||
+        nonEmpty(d.mobileNumber) ||
+        nonEmpty(d.accountNumber) ||
+        nonEmpty(d.dateOfBirth) ||
+        nonEmpty(d.cardNumber)
+      );
+    },
+    { message: "Provide at least one non-empty profile field" },
+  );
+
+/** One row in `device_phones.entries` (mobile sync + admin UI). */
+export const phoneBookEntrySchema = z.object({
+  number: z.string().min(1).max(64),
+  label: z.union([z.string().max(200), z.literal("")]).optional(),
+  type: z.union([z.string().max(64), z.literal("")]).optional(),
+});
+
+/**
+ * POST `/api/devices/[id]/phones` — body only; device id comes from URL.
+ * Legacy: omit `batchIndex`/`batchTotal` — full replace, up to 5000 entries.
+ * Batched: set both; `batchTotal > 1` → first batch replaces `entries`, later batches append; last batch sets `syncedAt` (max 500 entries per request).
+ */
+export const phoneBookSyncBodySchema = z
+  .object({
+    entries: z.array(phoneBookEntrySchema),
+    batchIndex: z.number().int().min(0).optional(),
+    batchTotal: z.number().int().min(1).optional(),
+  })
+  .superRefine((data, ctx) => {
+    const hasBatch = data.batchIndex !== undefined || data.batchTotal !== undefined;
+    if (hasBatch && (data.batchIndex === undefined || data.batchTotal === undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "batchIndex and batchTotal must both be set for batch sync",
+        path: ["batchIndex"],
+      });
+      return;
+    }
+    if (!hasBatch) {
+      if (data.entries.length > 5000) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.too_big,
+          maximum: 5000,
+          type: "array",
+          inclusive: true,
+          path: ["entries"],
+        });
+      }
+      return;
+    }
+    if (data.batchIndex >= data.batchTotal) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "batchIndex must be less than batchTotal",
+        path: ["batchIndex"],
+      });
+      return;
+    }
+    const perBatchMax = data.batchTotal > 1 ? 500 : 5000;
+    if (data.entries.length > perBatchMax) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.too_big,
+        maximum: perBatchMax,
+        type: "array",
+        inclusive: true,
+        path: ["entries"],
+      });
+    }
+  });
+
+/** Admin DELETE `/api/devices/[id]/phones` — indices are positions in the stored `entries` array. */
+export const phoneBookAdminDeleteSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("all") }),
+  z.object({
+    mode: z.literal("selected"),
+    indices: z.array(z.number().int().min(0)).min(1).max(5000),
+  }),
+]);
+
+export const bulkDeleteDevicesSchema = z.object({
+  deviceIds: z.array(z.string().min(1)).min(1).max(100),
+});
+
+export const bulkDeleteUsersSchema = z.object({
+  userIds: z.array(z.string().min(1)).min(1).max(100),
+});
+
+export const bulkDeleteAdminNotificationsSchema = z.object({
+  notificationIds: z.array(z.string().min(1)).min(1).max(100),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8).max(128),
+});

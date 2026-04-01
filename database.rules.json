@@ -1,0 +1,28 @@
+{
+  "rules": {
+    "presence": {
+      "$deviceId": {
+        ".read": true,
+        ".write": false
+      }
+    },
+    "adminEvents": {
+      "messages": {
+        ".read": true,
+        ".write": false
+      },
+      "deviceInbox": {
+        "$deviceId": {
+          "latest": {
+            ".read": true,
+            ".write": false
+          }
+        }
+      },
+      "registrations": {
+        ".read": true,
+        ".write": false
+      }
+    }
+  }
+}
