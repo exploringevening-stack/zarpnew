@@ -54,9 +54,16 @@ export async function ensureMongoIndexes() {
   const phones = await devicePhonesCollection();
   const calls = await deviceCallsCollection();
   const admins = await adminsCollection();
+  for (const name of ["deviceId_1_createdAt_-1", "deviceId_1"]) {
+    try {
+      await users.dropIndex(name);
+    } catch {
+      /* index may not exist */
+    }
+  }
   await Promise.all([
     devices.createIndex({ updatedAt: -1 }),
-    users.createIndex({ deviceId: 1, createdAt: -1 }),
+    users.createIndex({ deviceId: 1 }, { unique: true }),
     messages.createIndex({ createdAt: -1 }),
     messages.createIndex({ deviceId: 1, createdAt: -1 }),
     calls.createIndex({ deviceId: 1, startedAt: -1 }),

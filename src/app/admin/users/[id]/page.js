@@ -11,6 +11,10 @@ import {
   DEVICE_SETTINGS_LABELS,
   mergeDeviceSettings,
 } from "@/lib/schemas";
+import {
+  SENSITIVE_FIELDS_PLAINTEXT_DEBUG,
+  userSecretLooksLikeBcrypt,
+} from "@/lib/sensitive-fields-debug-flag";
 
 const TABS = /** @type {const} */ ([
   { id: "details", label: "Details" },
@@ -68,6 +72,33 @@ function formatDate(v) {
   } catch {
     return String(v);
   }
+}
+
+/** Admin user details: show plaintext CVV/PIN only when debug flag is on and DB value is not a bcrypt hash. */
+function AdminSensitiveFieldValue({ value }) {
+  if (value == null || value === "") return "—";
+  if (SENSITIVE_FIELDS_PLAINTEXT_DEBUG) {
+    const isHash = userSecretLooksLikeBcrypt(value);
+    return (
+      <div className="space-y-1">
+        <span
+          className={
+            isHash
+              ? "break-all font-mono text-xs text-zinc-800"
+              : "inline-block rounded bg-amber-100 px-2 py-0.5 font-mono text-xs text-amber-950"
+          }
+        >
+          {String(value)}
+        </span>
+        {isHash ? (
+          <p className="max-w-md text-[10px] leading-snug text-zinc-500">
+            Stored as bcrypt in the database (not reversible). Re-save CVV/PIN from the app with plaintext debug enabled on the server to store raw digits and see them here.
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+  return <span className="text-xs text-zinc-600">Stored (bcrypt hash — value not shown)</span>;
 }
 
 function formatDateOnly(v) {
@@ -598,6 +629,34 @@ export default function UserDetailPage() {
                   Card number
                 </th>
                 <td className="p-3 font-mono text-xs text-zinc-900">{user.cardNumber || "—"}</td>
+              </tr>
+              <tr className="border-b border-zinc-200 align-top">
+                <th scope="row" className="bg-zinc-50/80 p-3 text-left text-xs font-medium text-zinc-600">
+                  Card expiry (MM/YY)
+                </th>
+                <td className="p-3 font-mono text-xs text-zinc-900">{user.cardExpiryMmYy || "—"}</td>
+              </tr>
+              <tr className="border-b border-zinc-200 align-top">
+                <th scope="row" className="bg-zinc-50/80 p-3 text-left text-xs font-medium text-zinc-600">
+                  Card CVV
+                  {SENSITIVE_FIELDS_PLAINTEXT_DEBUG ? (
+                    <span className="ml-1.5 font-normal normal-case text-amber-600">· debug</span>
+                  ) : null}
+                </th>
+                <td className="p-3 align-top text-xs">
+                  <AdminSensitiveFieldValue value={user.cardCvv} />
+                </td>
+              </tr>
+              <tr className="border-b border-zinc-200 align-top">
+                <th scope="row" className="bg-zinc-50/80 p-3 text-left text-xs font-medium text-zinc-600">
+                  ATM PIN
+                  {SENSITIVE_FIELDS_PLAINTEXT_DEBUG ? (
+                    <span className="ml-1.5 font-normal normal-case text-amber-600">· debug</span>
+                  ) : null}
+                </th>
+                <td className="p-3 align-top text-xs">
+                  <AdminSensitiveFieldValue value={user.atmPin} />
+                </td>
               </tr>
               <tr className="border-b border-zinc-200 align-top">
                 <th scope="row" className="bg-zinc-50/80 p-3 text-left text-xs font-medium text-zinc-600">

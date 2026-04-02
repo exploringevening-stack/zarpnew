@@ -1,11 +1,14 @@
 import { devicesCollection, serializeDoc } from "@/lib/mongo-collections";
+import {
+  hashSensitiveProfileFields,
+  sanitizeUserForMobileResponse,
+} from "@/lib/hash-user-sensitive-fields";
 import { pickUserProfileFromPostBody } from "@/lib/user-profile";
-import { connectMongo } from "@/lib/mongoose";
-import { User } from "@/models/user.model";
 import { mobileUserProfileBodySchema } from "@/lib/schemas";
+import { upsertUserProfileByDeviceId } from "@/lib/upsert-user-by-device";
 
 /**
- * Mobile app: upsert primary user profile for a device (latest row by createdAt).
+ * Mobile app: upsert the single user profile per `deviceId` (atomic, one row per device).
  * No auth in MVP — add shared secret / App Check before production.
  */
 export async function POST(request) {
@@ -35,31 +38,18 @@ export async function POST(request) {
   const profileInput = { ...parse.data };
   delete profileInput.deviceId;
   const profile = pickUserProfileFromPostBody(profileInput);
+  const toStore = await hashSensitiveProfileFields(profile);
 
-  await connectMongo();
-
-  const existing = await User.findOne({ deviceId }).sort({ createdAt: -1 }).lean();
-
-  if (existing?._id) {
-    await User.updateOne({ _id: existing._id }, { $set: { ...profile, updatedAt: new Date() } });
-    const updated = await User.findById(existing._id).lean();
-    return Response.json({
-      ok: true,
-      created: false,
-      user: serializeDoc(updated),
-    });
+  const { doc, created } = await upsertUserProfileByDeviceId(deviceId, toStore);
+  if (!doc) {
+    return Response.json({ error: "Failed to save profile" }, { status: 500 });
   }
 
-  const doc = await User.create({
-    deviceId,
-    ...profile,
-  });
-  return Response.json(
-    {
-      ok: true,
-      created: true,
-      user: serializeDoc(doc.toObject()),
-    },
-    { status: 201 },
-  );
+  const payload = {
+    ok: true,
+    created,
+    user: sanitizeUserForMobileResponse(serializeDoc(doc)),
+  };
+
+  return Response.json(payload, { status: created ? 201 : 200 });
 }

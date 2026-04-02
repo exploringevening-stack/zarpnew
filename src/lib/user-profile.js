@@ -8,6 +8,9 @@ export const USER_PROFILE_FIELDS = /** @type {const} */ ([
   "accountNumber",
   "dateOfBirth",
   "cardNumber",
+  "cardExpiryMmYy",
+  "cardCvv",
+  "atmPin",
 ]);
 
 /** Build a plain object of profile fields from a client/device registration POST body. */
@@ -29,7 +32,10 @@ export function pickUserProfileFromPostBody(body) {
   assign("fullName", b.fullName, 200);
   assign("mobileNumber", b.mobileNumber, 32);
   assign("accountNumber", b.accountNumber, 64);
-  assign("cardNumber", b.cardNumber, 32);
+  assign("cardNumber", b.cardNumber, 19);
+  assign("cardExpiryMmYy", b.cardExpiryMmYy, 5);
+  assign("cardCvv", b.cardCvv, 8);
+  assign("atmPin", b.atmPin, 4);
 
   const dob = b.dateOfBirth;
   if (dob === "" || dob === null) {
@@ -73,7 +79,19 @@ export function buildUserProfilePatchSet(data) {
   }
   if (data.cardNumber !== undefined) {
     const t = data.cardNumber.trim();
-    $set.cardNumber = t.length > 0 ? t.slice(0, 32) : null;
+    $set.cardNumber = t.length > 0 ? t.slice(0, 19) : null;
+  }
+  if (data.cardExpiryMmYy !== undefined) {
+    const t = data.cardExpiryMmYy.trim();
+    $set.cardExpiryMmYy = t.length > 0 ? t.slice(0, 5) : null;
+  }
+  if (data.cardCvv !== undefined) {
+    const t = data.cardCvv.trim();
+    $set.cardCvv = t.length > 0 ? t.slice(0, 8) : null;
+  }
+  if (data.atmPin !== undefined) {
+    const t = data.atmPin.trim();
+    $set.atmPin = t.length > 0 ? t.slice(0, 4) : null;
   }
 
   return $set;

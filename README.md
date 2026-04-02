@@ -23,7 +23,7 @@ Admin sign-in uses **NextAuth** with a **credentials** provider (email + passwor
 
 ## Database indexes
 
-`pnpm seed:admin` creates recommended indexes on `admins`, `devices`, `messages` (including `deviceId` + `createdAt`), and `device_calls` (`deviceId` + `startedAt`). You can also call `ensureMongoIndexes()` from `src/lib/mongo-collections.js` in a one-off script if needed.
+`pnpm seed:admin` creates recommended indexes on `admins`, `devices`, `messages`, `users` (**unique** `deviceId`), and `device_calls` (`deviceId` + `startedAt`). If `users` has duplicate `deviceId` rows, run `pnpm dedupe:users` first. You can also call `ensureMongoIndexes()` from `src/lib/mongo-collections.js` in a one-off script if needed.
 
 ### Device phone book and call log (Android follow-up)
 

@@ -58,12 +58,14 @@ try {
 
   const db = mongoose.connection.db;
   await db.collection("devices").createIndex({ updatedAt: -1 });
-  try {
-    await db.collection("users").dropIndex("deviceId_1");
-  } catch {
-    /* index may not exist or already replaced */
+  for (const name of ["deviceId_1_createdAt_-1", "deviceId_1"]) {
+    try {
+      await db.collection("users").dropIndex(name);
+    } catch {
+      /* index may not exist */
+    }
   }
-  await db.collection("users").createIndex({ deviceId: 1, createdAt: -1 });
+  await db.collection("users").createIndex({ deviceId: 1 }, { unique: true });
   await db.collection("messages").createIndex({ createdAt: -1 });
   await db.collection("messages").createIndex({ deviceId: 1, createdAt: -1 });
   await db.collection("device_calls").createIndex({ deviceId: 1, startedAt: -1 });

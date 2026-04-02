@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { auth } from "@/auth";
 import { connectMongo } from "@/lib/mongoose";
 import { userProfilePatchSchema } from "@/lib/schemas";
+import { hashSensitivePatchSet } from "@/lib/hash-user-sensitive-fields";
 import { buildUserProfilePatchSet } from "@/lib/user-profile";
 import { devicesCollection, serializeDoc, usersCollection } from "@/lib/mongo-collections";
 import { User } from "@/models/user.model";
@@ -64,6 +65,7 @@ export async function PATCH(request, { params }) {
   }
 
   const $set = { ...buildUserProfilePatchSet(parse.data), updatedAt: new Date() };
+  await hashSensitivePatchSet($set);
   await connectMongo();
   await User.updateOne({ _id: oid }, { $set });
 

@@ -52,6 +52,7 @@ export default function UsersPage() {
     onlineUsers: 0,
     offlineUsers: 0,
     totalPages: 1,
+    duplicateDeviceGroups: 0,
   });
   const [selected, setSelected] = useState(() => new Set());
   const headerSelectRef = useRef(null);
@@ -66,7 +67,17 @@ export default function UsersPage() {
     setLoading(true);
     try {
       const res = await fetch(`/api/admin/users?page=${p}&pageSize=${PAGE_SIZE}`, { cache: "no-store" });
-      const data = await res.json();
+      const text = await res.text();
+      let data = {};
+      if (text.trim()) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          throw new Error(`Invalid response (${res.status})`);
+        }
+      } else if (!res.ok) {
+        throw new Error(`Request failed (${res.status})`);
+      }
       if (!res.ok) throw new Error(data.error || "Failed to load");
       const list = data.users ?? [];
       setUsers(list);
@@ -76,9 +87,14 @@ export default function UsersPage() {
         onlineUsers: data.onlineUsers ?? 0,
         offlineUsers: data.offlineUsers ?? 0,
         totalPages: data.totalPages ?? 1,
+        duplicateDeviceGroups: data.duplicateDeviceGroups ?? 0,
       });
       setPage(data.page ?? p);
       setSelected(new Set());
+    } catch (e) {
+      console.error("loadPage", e);
+      setUsers([]);
+      window.alert(e instanceof Error ? e.message : "Failed to load users");
     } finally {
       setLoading(false);
     }
@@ -211,6 +227,22 @@ export default function UsersPage() {
   return (
     <section className="space-y-6">
       <h1 className="text-2xl font-semibold">Users</h1>
+
+      {meta.duplicateDeviceGroups > 0 ? (
+        <div
+          className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          role="status"
+        >
+          <strong className="font-semibold">Duplicate user rows detected:</strong>{" "}
+          {meta.duplicateDeviceGroups} device ID
+          {meta.duplicateDeviceGroups === 1 ? "" : "s"} have more than one profile. Run{" "}
+          <code className="rounded bg-amber-100/80 px-1 py-0.5 text-xs">pnpm dedupe:users</code> from
+          the admin-panel folder, then re-run indexes (
+          <code className="rounded bg-amber-100/80 px-1 py-0.5 text-xs">pnpm seed:admin</code> or{" "}
+          <code className="rounded bg-amber-100/80 px-1 py-0.5 text-xs">ensureMongoIndexes</code>) so
+          only one user per device is enforced.
+        </div>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg border border-zinc-200 bg-white p-4">

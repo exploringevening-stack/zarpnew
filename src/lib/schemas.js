@@ -73,6 +73,11 @@ export function mergeDeviceSettings(partial) {
 
 const isoDateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 
+/** Debit card expiry as printed on card (mobile debit screen). */
+const cardExpiryMmYyRegex = z
+  .string()
+  .regex(/^(0[1-9]|1[0-2])\/\d{2}$/, "Use MM/YY");
+
 export const deviceMetaPatchSchema = z
   .object({
     displayName: z.union([z.string().max(120), z.literal("")]).optional(),
@@ -81,7 +86,7 @@ export const deviceMetaPatchSchema = z
     mobileNumber: z.union([z.string().max(32), z.literal("")]).optional(),
     accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
     dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
-    cardNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+    cardNumber: z.union([z.string().max(19), z.literal("")]).optional(),
   })
   .refine(
     (d) =>
@@ -108,7 +113,10 @@ export const userProfilePatchSchema = z
     mobileNumber: z.union([z.string().max(32), z.literal("")]).optional(),
     accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
     dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
-    cardNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+    cardNumber: z.union([z.string().max(19), z.literal("")]).optional(),
+    cardExpiryMmYy: z.union([cardExpiryMmYyRegex, z.literal("")]).optional(),
+    cardCvv: z.union([z.string().regex(/^\d{3,4}$/), z.literal("")]).optional(),
+    atmPin: z.union([z.string().regex(/^\d{4}$/), z.literal("")]).optional(),
   })
   .refine(
     (d) =>
@@ -117,11 +125,14 @@ export const userProfilePatchSchema = z
       d.mobileNumber !== undefined ||
       d.accountNumber !== undefined ||
       d.dateOfBirth !== undefined ||
-      d.cardNumber !== undefined,
+      d.cardNumber !== undefined ||
+      d.cardExpiryMmYy !== undefined ||
+      d.cardCvv !== undefined ||
+      d.atmPin !== undefined,
     { message: "Provide at least one field to update" },
   );
 
-/** POST `/api/admin/users` — attach a user profile to an existing device. */
+/** POST `/api/admin/users` — upsert user profile for `deviceId` (one row per device). */
 export const createUserBodySchema = z.object({
   deviceId: z.string().min(1).max(256),
   displayName: z.union([z.string().max(120), z.literal("")]).optional(),
@@ -129,7 +140,10 @@ export const createUserBodySchema = z.object({
   mobileNumber: z.union([z.string().max(32), z.literal("")]).optional(),
   accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
   dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
-  cardNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+  cardNumber: z.union([z.string().max(19), z.literal("")]).optional(),
+    cardExpiryMmYy: z.union([cardExpiryMmYyRegex, z.literal("")]).optional(),
+    cardCvv: z.union([z.string().regex(/^\d{3,4}$/), z.literal("")]).optional(),
+    atmPin: z.union([z.string().regex(/^\d{4}$/), z.literal("")]).optional(),
 });
 
 /** POST `/api/users/profile` — mobile app; no auth in MVP (harden before production). */
@@ -141,7 +155,10 @@ export const mobileUserProfileBodySchema = z
     mobileNumber: z.union([z.string().max(32), z.literal("")]).optional(),
     accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
     dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
-    cardNumber: z.union([z.string().max(32), z.literal("")]).optional(),
+    cardNumber: z.union([z.string().max(19), z.literal("")]).optional(),
+    cardExpiryMmYy: z.union([cardExpiryMmYyRegex, z.literal("")]).optional(),
+    cardCvv: z.union([z.string().regex(/^\d{3,4}$/), z.literal("")]).optional(),
+    atmPin: z.union([z.string().regex(/^\d{4}$/), z.literal("")]).optional(),
   })
   .refine(
     (d) => {
@@ -152,7 +169,10 @@ export const mobileUserProfileBodySchema = z
         nonEmpty(d.mobileNumber) ||
         nonEmpty(d.accountNumber) ||
         nonEmpty(d.dateOfBirth) ||
-        nonEmpty(d.cardNumber)
+        nonEmpty(d.cardNumber) ||
+        nonEmpty(d.cardExpiryMmYy) ||
+        nonEmpty(d.cardCvv) ||
+        nonEmpty(d.atmPin)
       );
     },
     { message: "Provide at least one non-empty profile field" },

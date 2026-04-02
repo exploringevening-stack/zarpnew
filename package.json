@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed:admin": "node scripts/seed-mongo-admin.mjs"
+    "seed:admin": "node scripts/seed-mongo-admin.mjs",
+    "dedupe:users": "node scripts/dedupe-users-by-device.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
