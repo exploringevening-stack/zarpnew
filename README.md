@@ -87,3 +87,4 @@ The **userapptwo** client should call **`POST /api/devices`** with `deviceId`, `
 - Sending notifications writes `messages` and bumps `adminEvents/messages`.
 - Profile password change works.
 # zarp
+# zarpnew
