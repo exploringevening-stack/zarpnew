@@ -88,3 +88,4 @@ The **userapptwo** client should call **`POST /api/devices`** with `deviceId`, `
 - Profile password change works.
 # zarp
 # zarpnew
+# zarpnew
