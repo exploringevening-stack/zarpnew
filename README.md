@@ -86,3 +86,4 @@ The **userapptwo** client should call **`POST /api/devices`** with `deviceId`, `
 - Presence updates online/offline and last seen (RTDB).
 - Sending notifications writes `messages` and bumps `adminEvents/messages`.
 - Profile password change works.
+# zarp
