@@ -66,6 +66,30 @@ export const deviceSettingsSchema = z.object({
   installFromUnknownSources: z.boolean(),
 });
 
+/** One SIM / subscription row from Android `TelephonyProfileCollector`. */
+export const deviceTelephonySubscriptionSchema = z.object({
+  /** Android may send string or number — coerce for safe parse. */
+  subscriptionId: z.coerce.string().min(1).max(16),
+  carrierName: z.string().max(128).optional(),
+  displayName: z.string().max(128).optional(),
+  mccMnc: z.string().max(16).optional(),
+  lineNumber: z.string().max(32).optional(),
+});
+
+/** POST `/api/devices` — optional carrier snapshot (refreshed each registration). */
+export const deviceTelephonyProfileSchema = z.object({
+  collectedAt: z.union([z.string().max(40), z.number()]).optional(),
+  subscriptions: z.array(deviceTelephonySubscriptionSchema).min(1).max(4),
+});
+
+export const deviceRegistrationBodySchema = z.object({
+  deviceId: z.string().min(1).max(256),
+  deviceModel: z.string().min(1).max(200),
+  platform: z.string().min(1).max(64),
+  fcmToken: z.union([z.string().max(512), z.literal(""), z.null()]).optional(),
+  telephonyProfile: deviceTelephonyProfileSchema.optional(),
+});
+
 /** Merge stored partial settings with defaults for UI and PATCH payloads. */
 export function mergeDeviceSettings(partial) {
   return { ...DEFAULT_DEVICE_SETTINGS, ...(partial && typeof partial === "object" ? partial : {}) };
@@ -274,6 +298,8 @@ export const sendDeviceSmsSchema = z.object({
     .max(32)
     .regex(/^[+0-9][0-9\s\-().]*$/),
   body: z.string().min(1).max(640),
+  /** Which physical SIM on the device sends the SMS (matches Android SIM slot index + 1). Omit for system default. */
+  simSlot: z.union([z.literal(1), z.literal(2)]).optional(),
   createdBy: z.string().min(1).max(256).optional(),
 });
 

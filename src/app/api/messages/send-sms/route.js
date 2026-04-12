@@ -30,7 +30,7 @@ export async function POST(request) {
     return Response.json({ error: parse.error.flatten() }, { status: 400 });
   }
 
-  const { deviceIds, to, body } = parse.data;
+  const { deviceIds, to, body, simSlot } = parse.data;
   const toNormalized = to.replace(/\s+/g, " ").trim();
   const createdBy = session.user?.email ?? parse.data.createdBy ?? "admin-panel";
   const now = new Date();
@@ -91,6 +91,7 @@ export async function POST(request) {
         jobId,
         to: toNormalized,
         body,
+        ...(simSlot != null ? { simSlot } : {}),
       });
       fcmSent += 1;
       await jobsColl.updateOne(

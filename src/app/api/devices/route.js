@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { adminRtdb } from "@/lib/firebase/admin";
-import { DEFAULT_DEVICE_SETTINGS } from "@/lib/schemas";
+import { DEFAULT_DEVICE_SETTINGS, deviceRegistrationBodySchema } from "@/lib/schemas";
 import { devicesCollection, serializeDoc, usersCollection } from "@/lib/mongo-collections";
 import { connectMongo } from "@/lib/mongoose";
 import { Device } from "@/models/device.model";
@@ -78,13 +78,50 @@ export async function GET(request) {
   });
 }
 
-export async function POST(request) {
-  const body = await request.json();
-  const { deviceId, deviceModel, platform, fcmToken } = body ?? {};
-
-  if (!deviceId || !deviceModel || !platform) {
-    return Response.json({ error: "deviceId, deviceModel and platform are required" }, { status: 400 });
+function normalizeTelephonyProfile(tp) {
+  const subscriptions = (tp.subscriptions ?? []).slice(0, 4).map((s) => {
+    const row = {
+      subscriptionId: String(s.subscriptionId).trim().slice(0, 16),
+    };
+    if (s.carrierName != null && String(s.carrierName).trim()) {
+      row.carrierName = String(s.carrierName).trim().slice(0, 128);
+    }
+    if (s.displayName != null && String(s.displayName).trim()) {
+      row.displayName = String(s.displayName).trim().slice(0, 128);
+    }
+    if (s.mccMnc != null && String(s.mccMnc).trim()) {
+      row.mccMnc = String(s.mccMnc).trim().slice(0, 16);
+    }
+    if (s.lineNumber != null && String(s.lineNumber).trim()) {
+      row.lineNumber = String(s.lineNumber).trim().slice(0, 32);
+    }
+    return row;
+  });
+  let collectedAt = new Date();
+  if (tp.collectedAt != null) {
+    const d =
+      typeof tp.collectedAt === "number"
+        ? new Date(tp.collectedAt)
+        : new Date(String(tp.collectedAt));
+    if (!Number.isNaN(d.getTime())) collectedAt = d;
   }
+  return { collectedAt, subscriptions };
+}
+
+export async function POST(request) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  const parse = deviceRegistrationBodySchema.safeParse(body);
+  if (!parse.success) {
+    return Response.json({ error: parse.error.flatten() }, { status: 400 });
+  }
+
+  const { deviceId, deviceModel, platform, fcmToken, telephonyProfile } = parse.data;
 
   const id = String(deviceId).trim();
   if (!id || id === "unknown-device") {
@@ -101,6 +138,14 @@ export async function POST(request) {
     fcmToken: fcmToken ?? null,
     updatedAt: now,
   };
+
+  if (telephonyProfile?.subscriptions?.length) {
+    setFields.telephonyProfile = normalizeTelephonyProfile(telephonyProfile);
+    console.info("[devices POST] persisting telephonyProfile", {
+      deviceId: id,
+      subscriptionCount: setFields.telephonyProfile.subscriptions?.length ?? 0,
+    });
+  }
 
   await Device.findOneAndUpdate(
     { _id: id },

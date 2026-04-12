@@ -12,6 +12,8 @@ const deviceSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: () => ({ ...DEFAULT_DEVICE_SETTINGS }),
     },
+    /** Best-effort carrier / SIM snapshot from the app at registration (optional). */
+    telephonyProfile: { type: mongoose.Schema.Types.Mixed, required: false },
   },
   {
     collection: "devices",

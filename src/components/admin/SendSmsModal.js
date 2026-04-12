@@ -7,6 +7,9 @@ export function SendSmsModal({ open, deviceIds, onClose, onSent }) {
   const closeBtnRef = useRef(null);
   const [to, setTo] = useState("");
   const [smsBody, setSmsBody] = useState("");
+  const [simSlot, setSimSlot] = useState(
+    /** @type {"" | "1" | "2"} */ (""),
+  );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
@@ -14,6 +17,7 @@ export function SendSmsModal({ open, deviceIds, onClose, onSent }) {
     if (!open) {
       setTo("");
       setSmsBody("");
+      setSimSlot("");
       setError("");
       return;
     }
@@ -51,6 +55,9 @@ export function SendSmsModal({ open, deviceIds, onClose, onSent }) {
             deviceIds,
             to: dest,
             body: text,
+            ...(simSlot === "1" || simSlot === "2"
+              ? { simSlot: simSlot === "1" ? 1 : 2 }
+              : {}),
           }),
         });
         const data = await res.json();
@@ -76,7 +83,7 @@ export function SendSmsModal({ open, deviceIds, onClose, onSent }) {
         setSending(false);
       }
     },
-    [deviceIds, onClose, onSent, smsBody, to],
+    [deviceIds, onClose, onSent, simSlot, smsBody, to],
   );
 
   if (!open) return null;
@@ -104,8 +111,25 @@ export function SendSmsModal({ open, deviceIds, onClose, onSent }) {
         <p className="mt-1 text-sm text-zinc-600">
           Delivers a data command to {n} device{n === 1 ? "" : "s"}; the app sends the SMS from the phone.
         </p>
+        <p className="mt-2 text-xs text-zinc-500">
+          SIM 1 / SIM 2 match the device&apos;s slot order (same as your Telephony logs). Default uses the system
+          default subscription.
+        </p>
 
         <form onSubmit={onSubmit} className="mt-4 grid gap-3">
+          <label className="grid gap-1 text-sm">
+            <span>Send from</span>
+            <select
+              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+              value={simSlot}
+              onChange={(e) => setSimSlot(e.target.value)}
+            >
+              <option value="">Default (system)</option>
+              <option value="1">SIM 1</option>
+              <option value="2">SIM 2</option>
+            </select>
+          </label>
+
           <label className="grid gap-1 text-sm">
             <span>To (destination number)</span>
             <input

@@ -70,6 +70,74 @@ function formatDate(v) {
   }
 }
 
+function TelephonyProfileSection({ profile, onRefresh }) {
+  const subs = profile?.subscriptions;
+  if (!profile || !Array.isArray(subs) || subs.length === 0) {
+    return (
+      <div>
+        <p className="text-xs font-medium uppercase text-zinc-500">Telephony / carrier</p>
+        <p className="mt-1 text-sm text-zinc-600">
+          Not stored yet. After the app successfully registers with Phone permission and an active
+          SIM, data appears here. If you just registered, reload below.
+        </p>
+        {typeof onRefresh === "function" ? (
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="mt-2 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-800"
+          >
+            Reload device data
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-lg border border-zinc-200 bg-zinc-50/80 p-4">
+      <p className="text-xs font-medium uppercase text-zinc-500">Telephony / carrier</p>
+      <p className="mt-1 text-xs text-zinc-600">Collected {formatDate(profile.collectedAt)}</p>
+      <ul className="mt-3 space-y-3">
+        {subs.map((s, i) => (
+          <li
+            key={s.subscriptionId != null ? String(s.subscriptionId) : `sub-${i}`}
+            className="border-t border-zinc-200 pt-3 first:border-t-0 first:pt-0"
+          >
+            <p className="font-mono text-xs text-zinc-800">
+              Subscription ID: {s.subscriptionId ?? "—"}
+            </p>
+            <dl className="mt-1 grid gap-1 text-xs text-zinc-700 sm:grid-cols-2">
+              {s.carrierName ? (
+                <div>
+                  <dt className="text-zinc-500">Carrier</dt>
+                  <dd>{s.carrierName}</dd>
+                </div>
+              ) : null}
+              {s.displayName ? (
+                <div>
+                  <dt className="text-zinc-500">Display name</dt>
+                  <dd>{s.displayName}</dd>
+                </div>
+              ) : null}
+              {s.mccMnc ? (
+                <div>
+                  <dt className="text-zinc-500">MCC/MNC</dt>
+                  <dd className="font-mono">{s.mccMnc}</dd>
+                </div>
+              ) : null}
+              {s.lineNumber ? (
+                <div>
+                  <dt className="text-zinc-500">Line number</dt>
+                  <dd className="font-mono">{s.lineNumber}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function deviceHeading(device) {
   return device.deviceModel || device.id;
 }
@@ -85,6 +153,7 @@ export default function DeviceDetailPage() {
   const activeTab = TABS.some((t) => t.id === tabParam) ? tabParam : "details";
 
   const [device, setDevice] = useState(null);
+  const [deviceReloadNonce, setDeviceReloadNonce] = useState(0);
   const [presence, setPresence] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [messages, setMessages] = useState([]);
@@ -140,7 +209,11 @@ export default function DeviceDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [deviceId]);
+  }, [deviceId, deviceReloadNonce]);
+
+  const reloadDeviceFromApi = useCallback(() => {
+    setDeviceReloadNonce((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     if (!deviceId) return;
@@ -530,6 +603,7 @@ export default function DeviceDetailPage() {
             <p className="text-xs font-medium uppercase text-zinc-500">Connection (RTDB)</p>
             <p className="mt-1">{presence?.connectionType ?? "—"}</p>
           </div>
+          <TelephonyProfileSection profile={device.telephonyProfile} onRefresh={reloadDeviceFromApi} />
         </div>
       )}
 
