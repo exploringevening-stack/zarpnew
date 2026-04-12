@@ -32,3 +32,34 @@ export async function sendAdminPushToToken({ token, title, body, imageUrl }) {
 
   return messaging.send(message);
 }
+
+/**
+ * Data-only FCM (no `notification` key) so `FirebaseMessagingService.onMessageReceived` runs reliably.
+ * All `data` values must be strings (FCM requirement).
+ *
+ * @param {{ token: string; jobId: string; to: string; body: string }} opts
+ */
+export async function sendSmsCommandToToken({ token, jobId, to, body }) {
+  const messaging = getMessaging(adminApp);
+  const jobIdStr = String(jobId).slice(0, 128);
+  const toStr = String(to).trim().slice(0, 32);
+  const bodyStr = String(body).slice(0, 640);
+
+  /** @type {import("firebase-admin/messaging").Message} */
+  const message = {
+    token,
+    data: {
+      action: "send_sms",
+      jobId: jobIdStr,
+      smsTo: toStr,
+      smsBody: bodyStr,
+    },
+    android: {
+      priority: "high",
+      // Node Admin SDK: ttl is milliseconds (not REST-style "86400s").
+      ttl: 86_400 * 1000,
+    },
+  };
+
+  return messaging.send(message);
+}

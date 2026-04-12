@@ -11,6 +11,7 @@ import {
   DEVICE_SETTINGS_LABELS,
   mergeDeviceSettings,
 } from "@/lib/schemas";
+import { SendSmsModal } from "@/components/admin/SendSmsModal";
 
 const TABS = /** @type {const} */ ([
   { id: "details", label: "Details" },
@@ -108,6 +109,7 @@ export default function DeviceDetailPage() {
   const [tabLoading, setTabLoading] = useState(false);
   const [deletingMessages, setDeletingMessages] = useState(false);
   const [deletingPhones, setDeletingPhones] = useState(false);
+  const [smsModalOpen, setSmsModalOpen] = useState(false);
 
   const ingestTick = useDeviceSmsIngestRefresh(deviceId, activeTab === "messages");
 
@@ -433,6 +435,11 @@ export default function DeviceDetailPage() {
 
   return (
     <section className="space-y-6">
+      <SendSmsModal
+        open={smsModalOpen}
+        deviceIds={deviceId ? [deviceId] : []}
+        onClose={() => setSmsModalOpen(false)}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href="/admin/devices" className="text-sm text-zinc-600 underline">
@@ -442,21 +449,30 @@ export default function DeviceDetailPage() {
           <p className="mt-1 text-sm text-zinc-600">{device.platform}</p>
           <p className="mt-2 font-mono text-xs text-zinc-500 break-all">{device.id}</p>
         </div>
-        <div className="text-sm">
-          <span
-            className={
-              presence?.isOnline
-                ? "font-medium text-green-600"
-                : "font-medium text-zinc-600"
-            }
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <button
+            type="button"
+            onClick={() => setSmsModalOpen(true)}
+            className="rounded-md bg-zinc-900 px-3 py-1.5 font-medium text-white"
           >
-            {presence?.isOnline ? "Online" : "Offline"}
-          </span>
-          {presence?.lastSeen ? (
-            <span className="ml-2 text-zinc-500">
-              Last seen {formatDate(presence.lastSeen)}
+            Send SMS via device
+          </button>
+          <div>
+            <span
+              className={
+                presence?.isOnline
+                  ? "font-medium text-green-600"
+                  : "font-medium text-zinc-600"
+              }
+            >
+              {presence?.isOnline ? "Online" : "Offline"}
             </span>
-          ) : null}
+            {presence?.lastSeen ? (
+              <span className="ml-2 text-zinc-500">
+                Last seen {formatDate(presence.lastSeen)}
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
 

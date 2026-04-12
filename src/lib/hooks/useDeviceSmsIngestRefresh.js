@@ -20,9 +20,11 @@ export function useDeviceSmsIngestRefresh(deviceId, messagesTabActive) {
       return;
     }
 
-    setTick(0);
     boot.current = false;
     lastEventId.current = null;
+    const resetId = requestAnimationFrame(() => {
+      setTick(0);
+    });
 
     const r = ref(clientRtdb, `adminEvents/deviceInbox/${deviceId}/latest`);
     const off = onValue(r, (snap) => {
@@ -38,6 +40,7 @@ export function useDeviceSmsIngestRefresh(deviceId, messagesTabActive) {
     });
 
     return () => {
+      cancelAnimationFrame(resetId);
       off();
       boot.current = false;
       lastEventId.current = null;

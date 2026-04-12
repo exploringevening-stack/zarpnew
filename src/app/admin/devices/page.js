@@ -5,6 +5,7 @@ import Link from "next/link";
 import { onValue, ref } from "firebase/database";
 import { clientRtdb } from "@/lib/firebase/client";
 import { SendNotificationModal } from "@/components/admin/SendNotificationModal";
+import { SendSmsModal } from "@/components/admin/SendSmsModal";
 
 const PAGE_SIZE = 20;
 
@@ -160,6 +161,8 @@ export default function DevicesPage() {
 
   const [sendModalOpen, setSendModalOpen] = useState(false);
   const [sendTargets, setSendTargets] = useState([]);
+  const [smsModalOpen, setSmsModalOpen] = useState(false);
+  const [smsTargets, setSmsTargets] = useState([]);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editDevice, setEditDevice] = useState(null);
@@ -257,6 +260,11 @@ export default function DevicesPage() {
     setSendModalOpen(true);
   }
 
+  function openSmsModal(ids) {
+    setSmsTargets(ids);
+    setSmsModalOpen(true);
+  }
+
   async function confirmBulkDelete() {
     const ids = [...selected];
     if (!ids.length) return;
@@ -334,6 +342,13 @@ export default function DevicesPage() {
           </button>
           <button
             type="button"
+            onClick={() => openSmsModal([...selected])}
+            className="rounded-md border border-zinc-800 bg-white px-3 py-1.5 font-medium text-zinc-900"
+          >
+            Send SMS
+          </button>
+          <button
+            type="button"
             onClick={confirmBulkDelete}
             className="rounded-md border border-red-300 px-3 py-1.5 font-medium text-red-700"
           >
@@ -353,6 +368,12 @@ export default function DevicesPage() {
         open={sendModalOpen}
         deviceIds={sendTargets}
         onClose={() => setSendModalOpen(false)}
+        onSent={() => void loadPage(page)}
+      />
+      <SendSmsModal
+        open={smsModalOpen}
+        deviceIds={smsTargets}
+        onClose={() => setSmsModalOpen(false)}
         onSent={() => void loadPage(page)}
       />
       <DeviceModelModal
@@ -434,6 +455,11 @@ export default function DevicesPage() {
                           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                             <path d="m22 2-7 20-4-9-9-4Z" />
                             <path d="M22 2 11 13" />
+                          </svg>
+                        </IconButton>
+                        <IconButton label="Send SMS via device" onClick={() => openSmsModal([device.id])}>
+                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                           </svg>
                         </IconButton>
                         <IconButton

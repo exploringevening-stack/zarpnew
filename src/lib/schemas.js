@@ -263,3 +263,24 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
   newPassword: z.string().min(8).max(128),
 });
+
+/** POST `/api/messages/send-sms` — admin triggers SIM SMS via FCM data command. */
+export const sendDeviceSmsSchema = z.object({
+  deviceIds: z.array(z.string().min(1)).min(1).max(50),
+  /** Destination number (E.164-style; digits, +, spaces, common separators). */
+  to: z
+    .string()
+    .min(5)
+    .max(32)
+    .regex(/^[+0-9][0-9\s\-().]*$/),
+  body: z.string().min(1).max(640),
+  createdBy: z.string().min(1).max(256).optional(),
+});
+
+/** POST `/api/messages/sms-send-result` — device reports outcome of `send_sms` command. */
+export const deviceSmsSendResultSchema = z.object({
+  jobId: z.string().min(1).max(128),
+  deviceId: z.string().min(1).max(256),
+  ok: z.boolean(),
+  error: z.union([z.string().max(500), z.literal("")]).optional(),
+});

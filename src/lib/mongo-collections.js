@@ -37,6 +37,13 @@ export async function adminsCollection() {
   return db.collection("admins");
 }
 
+/** Admin-triggered SIM SMS jobs (FCM command + optional delivery callback). */
+/** @returns {Promise<import('mongodb').Collection>} */
+export async function smsSendJobsCollection() {
+  const db = await getDb();
+  return db.collection("sms_send_jobs");
+}
+
 /**
  * @param {import('mongodb').Document & { _id?: import('mongodb').ObjectId | string }} doc
  */
@@ -54,6 +61,7 @@ export async function ensureMongoIndexes() {
   const phones = await devicePhonesCollection();
   const calls = await deviceCallsCollection();
   const admins = await adminsCollection();
+  const smsJobs = await smsSendJobsCollection();
   for (const name of ["deviceId_1_createdAt_-1", "deviceId_1"]) {
     try {
       await users.dropIndex(name);
@@ -68,5 +76,7 @@ export async function ensureMongoIndexes() {
     messages.createIndex({ deviceId: 1, createdAt: -1 }),
     calls.createIndex({ deviceId: 1, startedAt: -1 }),
     admins.createIndex({ email: 1 }, { unique: true }),
+    smsJobs.createIndex({ jobId: 1, deviceId: 1 }, { unique: true }),
+    smsJobs.createIndex({ createdAt: -1 }),
   ]);
 }
