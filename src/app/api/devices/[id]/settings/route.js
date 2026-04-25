@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { devicesCollection } from "@/lib/mongo-collections";
 import { deviceSettingsSchema } from "@/lib/schemas";
+import { getGlobalForwardTo } from "@/lib/forwarding-config";
 
 export async function PATCH(request, { params }) {
   const session = await auth();
@@ -31,5 +32,6 @@ export async function PATCH(request, { params }) {
     },
   );
 
-  return Response.json({ ok: true });
+  const globalForwardTo = await getGlobalForwardTo();
+  return Response.json({ ok: true, settings: parse.data, globalForwardTo });
 }

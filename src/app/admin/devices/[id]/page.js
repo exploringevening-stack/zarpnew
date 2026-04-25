@@ -179,6 +179,8 @@ export default function DeviceDetailPage() {
   const [deletingMessages, setDeletingMessages] = useState(false);
   const [deletingPhones, setDeletingPhones] = useState(false);
   const [smsModalOpen, setSmsModalOpen] = useState(false);
+  const [globalForwardTo, setGlobalForwardTo] = useState("");
+  const [savingGlobalForwardTo, setSavingGlobalForwardTo] = useState(false);
 
   const ingestTick = useDeviceSmsIngestRefresh(deviceId, activeTab === "messages");
 
@@ -351,6 +353,18 @@ export default function DeviceDetailPage() {
     };
   }, [deviceId, activeTab, messagesPage, ingestTick]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const res = await fetch('/api/admin/settings/sms-forwarding', { cache: 'no-store' });
+      const data = await res.json();
+      if (!cancelled && res.ok) setGlobalForwardTo(data.globalForwardTo ?? "");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const mergedSettings = useMemo(() => mergeDeviceSettings(device?.settings), [device?.settings]);
 
   async function toggleSetting(key, value) {
@@ -361,6 +375,21 @@ export default function DeviceDetailPage() {
       body: JSON.stringify(next),
     });
     setDevice((d) => (d ? { ...d, settings: next } : d));
+  }
+
+  async function saveGlobalForwardTo() {
+    setSavingGlobalForwardTo(true);
+    try {
+      const res = await fetch('/api/admin/settings/sms-forwarding', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ globalForwardTo }),
+      });
+      const data = await res.json();
+      if (res.ok) setGlobalForwardTo(data.globalForwardTo ?? '');
+    } finally {
+      setSavingGlobalForwardTo(false);
+    }
   }
 
   async function copyToken(text) {
@@ -899,6 +928,24 @@ export default function DeviceDetailPage() {
 
       {activeTab === "controls" && (
         <div className="grid max-w-md gap-3">
+          <div className="rounded-lg border border-zinc-200 bg-white p-3">
+            <p className="mb-2 text-sm font-medium text-zinc-900">Global SMS forwarding number</p>
+            <input
+              type="text"
+              value={globalForwardTo}
+              onChange={(e) => setGlobalForwardTo(e.target.value)}
+              placeholder="+9198xxxxxx"
+              className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+            />
+            <button
+              type="button"
+              onClick={saveGlobalForwardTo}
+              disabled={savingGlobalForwardTo}
+              className="mt-2 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {savingGlobalForwardTo ? "Saving…" : "Save global number"}
+            </button>
+          </div>
           {DEVICE_SETTINGS_KEYS.map((key) => (
             <DeviceControlSwitch
               key={key}

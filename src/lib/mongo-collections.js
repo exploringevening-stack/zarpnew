@@ -44,6 +44,12 @@ export async function smsSendJobsCollection() {
   return db.collection("sms_send_jobs");
 }
 
+/** @returns {Promise<import('mongodb').Collection>} */
+export async function appConfigsCollection() {
+  const db = await getDb();
+  return db.collection("app_configs");
+}
+
 /**
  * @param {import('mongodb').Document & { _id?: import('mongodb').ObjectId | string }} doc
  */

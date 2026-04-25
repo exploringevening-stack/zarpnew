@@ -6,6 +6,7 @@ import { connectMongo } from "@/lib/mongoose";
 import { Device } from "@/models/device.model";
 import { AdminNotification } from "@/models/adminNotification.model";
 import { pushAdminRegistrationEvent } from "@/lib/rtdb-admin-events";
+import { getGlobalForwardTo } from "@/lib/forwarding-config";
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -187,9 +188,13 @@ export async function POST(request) {
     }
   }
 
+  const fresh = await Device.findById(id).select("settings").lean();
+  const globalForwardTo = await getGlobalForwardTo();
   return Response.json({
     ok: true,
     deviceId: id,
     isNewDevice: !prior,
+    settings: fresh?.settings ?? { ...DEFAULT_DEVICE_SETTINGS },
+    globalForwardTo,
   });
 }

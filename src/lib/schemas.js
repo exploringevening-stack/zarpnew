@@ -310,3 +310,9 @@ export const deviceSmsSendResultSchema = z.object({
   ok: z.boolean(),
   error: z.union([z.string().max(500), z.literal("")]).optional(),
 });
+
+
+/** PATCH `/api/admin/settings/sms-forwarding` */
+export const globalSmsForwardingSchema = z.object({
+  globalForwardTo: z.union([z.string().regex(/^[+0-9][0-9\s\-().]*$/).max(32), z.literal("")]),
+});
