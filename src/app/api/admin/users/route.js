@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { adminRtdb } from "@/lib/firebase/admin";
 import { hashSensitiveProfileFields } from "@/lib/hash-user-sensitive-fields";
+import { countOnlineFromPresenceMap, isOnlineFromPresenceEntry } from "@/lib/presence-status";
 import { pickUserProfileFromPostBody } from "@/lib/user-profile";
 import { createUserBodySchema } from "@/lib/schemas";
 import { devicesCollection, serializeDoc, usersCollection } from "@/lib/mongo-collections";
@@ -12,14 +13,6 @@ const MAX_PAGE_SIZE = 100;
 async function loadPresenceMap() {
   const snap = await adminRtdb.ref("presence").get();
   return snap.val() ?? {};
-}
-
-function countOnlineFromPresenceMap(val) {
-  let n = 0;
-  for (const key of Object.keys(val ?? {})) {
-    if (val[key]?.isOnline) n += 1;
-  }
-  return n;
 }
 
 export async function GET(request) {
@@ -72,7 +65,7 @@ export async function GET(request) {
       const serialized = serializeDoc(u);
       const dev = deviceById.get(String(u.deviceId));
       const deviceModel = dev?.deviceModel ?? null;
-      const isOnline = Boolean(presenceVal[String(u.deviceId)]?.isOnline);
+      const isOnline = isOnlineFromPresenceEntry(presenceVal[String(u.deviceId)]);
       return {
         ...serialized,
         deviceId: String(u.deviceId),

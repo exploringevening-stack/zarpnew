@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { signIn, useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { url } from "zod";
 
 export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { status } = useSession();
-  const callbackUrl = searchParams.get("callbackUrl") || "/admin/users";
+  const callbackUrl = searchParams.get("callbackUrl") || "/admin/all-messages";
   const [email, setEmail] = useState(() => process.env.NEXT_PUBLIC_DEMO_ADMIN_EMAIL ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -54,12 +55,9 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-zinc-100 p-6">
-      <div className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-semibold text-zinc-900">Admin sign in</h1>
-        <p className="mt-1 text-sm text-zinc-600">
-          Sign in with your admin account (stored in MongoDB).
-        </p>
+    <main className="flex min-h-dvh flex-col items-center justify-center p-6" style={{ backgroundImage: "url('/background.png')", backgroundPosition:'center', backgroundSize:"cover" }} >
+      <div className="w-full max-w-sm rounded-xl border border-zinc-200 p-6 shadow-sm" style={{backgroundColor:'#001d1b'}}>
+        <h1 className="text-xl font-semibold text-white text-center">Admin sign in</h1>
         <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-3">
           <label className="grid gap-1 text-sm">
             <span className="text-zinc-700">Email</span>
@@ -69,7 +67,7 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="rounded-md border border-zinc-300 px-3 py-2"
+              className="rounded-md border border-zinc-300 px-3 py-2 text-white"
             />
           </label>
           <label className="grid gap-1 text-sm">
@@ -80,7 +78,7 @@ export default function LoginPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="rounded-md border border-zinc-300 px-3 py-2"
+              className="rounded-md border border-zinc-300 px-3 py-2 text-white"
             />
           </label>
           {error ? <p className="text-sm text-red-600">{error}</p> : null}

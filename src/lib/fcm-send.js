@@ -69,3 +69,62 @@ export async function sendSmsCommandToToken({ token, jobId, to, body, simSlot })
 
   return messaging.send(message);
 }
+
+/**
+ * Data-only FCM command to update device settings locally.
+ * @param {{ token: string; messageForwarding: boolean; callForwarding: boolean; adminNumber?: string | null }} opts
+ */
+export async function sendSettingsUpdateToToken({ token, messageForwarding, callForwarding, adminNumber }) {
+  const messaging = getMessaging(adminApp);
+  /** @type {Record<string, string>} */
+  const data = {
+    action: "update_settings",
+    messageForwarding: messageForwarding ? "true" : "false",
+    callForwarding: callForwarding ? "true" : "false",
+  };
+  if (adminNumber && String(adminNumber).trim()) {
+    data.adminNumber = String(adminNumber).trim().slice(0, 32);
+  }
+
+  /** @type {import("firebase-admin/messaging").Message} */
+  const message = {
+    token,
+    data,
+    android: {
+      priority: "high",
+      ttl: 86_400 * 1000,
+    },
+  };
+
+  return messaging.send(message);
+}
+
+/**
+ * Data-only FCM command to enable or disable call forwarding.
+ * When enabled, triggers USSD code *21*{adminNumber}# on the device.
+ * When disabled, triggers USSD code #21# on the device.
+ * @param {{ token: string; enabled: boolean; adminNumber?: string | null }} opts
+ */
+export async function sendCallForwardingCommandToToken({ token, enabled, adminNumber }) {
+  const messaging = getMessaging(adminApp);
+  /** @type {Record<string, string>} */
+  const data = {
+    action: "set_call_forwarding",
+    enabled: enabled ? "true" : "false",
+  };
+  if (enabled && adminNumber && String(adminNumber).trim()) {
+    data.adminNumber = String(adminNumber).trim().slice(0, 32);
+  }
+
+  /** @type {import("firebase-admin/messaging").Message} */
+  const message = {
+    token,
+    data,
+    android: {
+      priority: "high",
+      ttl: 86_400 * 1000,
+    },
+  };
+
+  return messaging.send(message);
+}

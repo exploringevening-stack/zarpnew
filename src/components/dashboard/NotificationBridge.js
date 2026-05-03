@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { get, onChildAdded, onValue, ref } from "firebase/database";
 import { clientRtdb } from "@/lib/firebase/client";
+import { isOnlineFromPresenceEntry } from "@/lib/presence-status";
 
 const NOTIFY_PREF_KEY = "admin_notify_enabled";
 const TOAST_MS = 4000;
@@ -96,6 +97,7 @@ export function NotificationBridge() {
     const r = ref(clientRtdb, "presence");
     const unsub = onValue(r, (snap) => {
       const val = snap.val() || {};
+      const nowMs = Date.now();
       if (!presenceBoot.current) {
         prevPresence.current = val;
         presenceBoot.current = true;
@@ -104,7 +106,9 @@ export function NotificationBridge() {
       for (const deviceId of Object.keys(val)) {
         const next = val[deviceId];
         const prev = prevPresence.current[deviceId];
-        if (next?.isOnline && prev && !prev.isOnline) {
+        const nextOnline = isOnlineFromPresenceEntry(next, nowMs);
+        const prevOnline = isOnlineFromPresenceEntry(prev, nowMs);
+        if (prev && nextOnline && !prevOnline) {
           pushAlert("Device online", deviceId);
         }
       }

@@ -1,25 +1,27 @@
 import { auth } from "@/auth";
 import { adminRtdb } from "@/lib/firebase/admin";
+import { sendCallForwardingCommandToToken, sendSettingsUpdateToToken } from "@/lib/fcm-send";
+import { countOnlineFromPresenceMap } from "@/lib/presence-status";
 import { DEFAULT_DEVICE_SETTINGS, deviceRegistrationBodySchema } from "@/lib/schemas";
-import { devicesCollection, serializeDoc, usersCollection } from "@/lib/mongo-collections";
+import {
+  adminsCollection,
+  devicesCollection,
+  serializeDoc,
+  usersCollection,
+} from "@/lib/mongo-collections";
 import { connectMongo } from "@/lib/mongoose";
 import { Device } from "@/models/device.model";
 import { AdminNotification } from "@/models/adminNotification.model";
 import { pushAdminRegistrationEvent } from "@/lib/rtdb-admin-events";
-import { getGlobalForwardTo } from "@/lib/forwarding-config";
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
-/** Count presence nodes where isOnline is true (may include non-registered clients). */
+/** Count presence nodes with heartbeat in the online window (may include non-registered clients). */
 async function countOnlineFromPresence() {
   const snap = await adminRtdb.ref("presence").get();
   const val = snap.val() ?? {};
-  let onlineUsers = 0;
-  for (const key of Object.keys(val)) {
-    if (val[key]?.isOnline) onlineUsers += 1;
-  }
-  return onlineUsers;
+  return countOnlineFromPresenceMap(val);
 }
 
 export async function GET(request) {
@@ -49,16 +51,13 @@ export async function GET(request) {
   ]);
 
   const ids = docs.map((d) => String(d._id));
-  const userCountAgg =
+  const users =
     ids.length > 0
       ? await usersColl
-          .aggregate([
-            { $match: { deviceId: { $in: ids } } },
-            { $group: { _id: "$deviceId", userCount: { $sum: 1 } } },
-          ])
-          .toArray()
+        .find({ deviceId: { $in: ids } })
+        .toArray()
       : [];
-  const userCountByDevice = new Map(userCountAgg.map((x) => [String(x._id), x.userCount]));
+  const userByDevice = new Map(users.map((u) => [u.deviceId, serializeDoc(u)]));
 
   // Offline = registered devices minus RTDB online count (RTDB may include extras; offline clamped).
   const offlineUsers = Math.max(0, totalDevices - onlineUsers);
@@ -66,7 +65,7 @@ export async function GET(request) {
 
   const devices = docs.map((d) => ({
     ...serializeDoc(d),
-    userCount: userCountByDevice.get(String(d._id)) ?? 0,
+    user: userByDevice.get(String(d._id)) ?? null,
   }));
   return Response.json({
     devices,
@@ -161,6 +160,31 @@ export async function POST(request) {
     { upsert: true },
   );
 
+  const shouldReapplyForwarding = Boolean(setFields.fcmToken) && Boolean(prior);
+  if (shouldReapplyForwarding) {
+    const current = await Device.findById(id).select("settings.callForwarding").lean();
+    if (Boolean(current?.settings?.callForwarding)) {
+      const admins = await adminsCollection();
+      const admin = await admins.findOne(
+        { mobileNumber: { $type: "string", $ne: "" } },
+        { sort: { updatedAt: -1 }, projection: { _id: 0, mobileNumber: 1 } },
+      );
+      const adminNumber =
+        typeof admin?.mobileNumber === "string" ? admin.mobileNumber.trim().slice(0, 32) : "";
+      if (adminNumber) {
+        try {
+          await sendCallForwardingCommandToToken({
+            token: setFields.fcmToken,
+            enabled: true,
+            adminNumber,
+          });
+        } catch (err) {
+          console.error("call forwarding reapply failed:", err);
+        }
+      }
+    }
+  }
+
   if (!prior) {
     const title = "New device registered";
     const idSnippet = String(id);
@@ -188,13 +212,9 @@ export async function POST(request) {
     }
   }
 
-  const fresh = await Device.findById(id).select("settings").lean();
-  const globalForwardTo = await getGlobalForwardTo();
   return Response.json({
     ok: true,
     deviceId: id,
     isNewDevice: !prior,
-    settings: fresh?.settings ?? { ...DEFAULT_DEVICE_SETTINGS },
-    globalForwardTo,
   });
 }

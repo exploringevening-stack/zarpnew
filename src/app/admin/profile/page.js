@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 
 export default function ProfilePage() {
   const { data: session, status } = useSession();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [msg, setMsg] = useState("");
+  const [passwordMsg, setPasswordMsg] = useState("");
+  const [mobileNumber, setMobileNumber] = useState("");
+  const [mobileMsg, setMobileMsg] = useState("");
 
   async function onChangePassword(e) {
     e.preventDefault();
-    setMsg("");
+    setPasswordMsg("");
     const res = await fetch("/api/admin/profile/password", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -26,13 +28,51 @@ export default function ProfilePage() {
           : err && typeof err === "object"
             ? JSON.stringify(err)
             : "Update failed";
-      setMsg(text);
+      setPasswordMsg(text);
       return;
     }
-    setMsg("Password updated.");
+    setPasswordMsg("Password updated.");
     setCurrentPassword("");
     setNewPassword("");
   }
+
+  async function onSaveMobile(e) {
+    e.preventDefault();
+    setMobileMsg("");
+    const res = await fetch("/api/admin/profile/mobile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mobileNumber }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      const err = data.error;
+      const text =
+        typeof err === "string"
+          ? err
+          : err && typeof err === "object"
+            ? JSON.stringify(err)
+            : "Update failed";
+      setMobileMsg(text);
+      return;
+    }
+    setMobileMsg("Mobile number saved.");
+  }
+
+  async function loadMobile() {
+    const res = await fetch("/api/admin/profile/mobile", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) {
+      return;
+    }
+    setMobileNumber(typeof data.mobileNumber === "string" ? data.mobileNumber : "");
+  }
+
+  useEffect(() => {
+    if (status === "authenticated" && session?.user?.email) {
+      void loadMobile();
+    }
+  }, [status, session?.user?.email]);
 
   if (status === "loading") {
     return <p className="text-sm text-zinc-600">Loading…</p>;
@@ -52,6 +92,30 @@ export default function ProfilePage() {
         >
           Sign out
         </button>
+      </div>
+
+      <div className="rounded-lg border border-zinc-200 p-4">
+        <h2 className="text-lg font-medium">Mobile number</h2>
+        <form onSubmit={onSaveMobile} className="mt-4 grid gap-3">
+          <label className="grid gap-1 text-sm">
+            <span>Mobile number</span>
+            <input
+              type="text"
+              autoComplete="tel"
+              placeholder="+1 555 123 4567"
+              className="rounded-md border border-zinc-300 px-3 py-2"
+              value={mobileNumber}
+              onChange={(e) => setMobileNumber(e.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="w-fit rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white"
+          >
+            Save mobile number
+          </button>
+          {mobileMsg ? <p className="text-sm text-zinc-700">{mobileMsg}</p> : null}
+        </form>
       </div>
 
       <div className="rounded-lg border border-zinc-200 p-4">
@@ -86,7 +150,7 @@ export default function ProfilePage() {
           >
             Update password
           </button>
-          {msg ? <p className="text-sm text-zinc-700">{msg}</p> : null}
+          {passwordMsg ? <p className="text-sm text-zinc-700">{passwordMsg}</p> : null}
         </form>
       </div>
     </section>

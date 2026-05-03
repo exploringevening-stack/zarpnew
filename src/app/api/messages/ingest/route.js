@@ -1,5 +1,5 @@
 import { devicesCollection, messagesCollection } from "@/lib/mongo-collections";
-import { pushDeviceSmsIngestSignal } from "@/lib/rtdb-admin-events";
+import { pushDeviceSmsIngestSignal, pushAllMessagesSignal } from "@/lib/rtdb-admin-events";
 import { smsIngestSchema } from "@/lib/schemas";
 
 /** Auth to be added before production. */
@@ -50,7 +50,10 @@ export async function POST(request) {
   const result = await coll.insertOne(doc);
   const messageId = result.insertedId.toString();
   try {
-    await pushDeviceSmsIngestSignal({ deviceId, messageId });
+    await Promise.all([
+      pushDeviceSmsIngestSignal({ deviceId, messageId }),
+      pushAllMessagesSignal({ deviceId, messageId, content: doc.content, fromAddress: doc.fromAddress, createdAt: doc.createdAt }),
+    ]);
   } catch {
     /* SMS stored; live UI refresh is best-effort */
   }

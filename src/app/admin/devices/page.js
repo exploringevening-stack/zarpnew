@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { onValue, ref } from "firebase/database";
 import { clientRtdb } from "@/lib/firebase/client";
+import { countOnlineFromPresenceMap, isOnlineFromPresenceEntry } from "@/lib/presence-status";
 import { SendNotificationModal } from "@/components/admin/SendNotificationModal";
 import { SendSmsModal } from "@/components/admin/SendSmsModal";
 
@@ -30,7 +31,7 @@ function IconButton({ label, onClick, children, className = "" }) {
       type="button"
       aria-label={label}
       onClick={onClick}
-      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-zinc-200 text-zinc-700 hover:bg-zinc-100 ${className}`}
+      className={`inline-flex h-7 shrink-0 items-center justify-center rounded-md border border-zinc-200 text-zinc-700 hover:bg-zinc-100 ${className}`}
     >
       {children}
     </button>
@@ -150,6 +151,7 @@ export default function DevicesPage() {
   const [presence, setPresence] = useState({});
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [meta, setMeta] = useState({
     totalDevices: 0,
     onlineUsers: 0,
@@ -199,14 +201,17 @@ export default function DevicesPage() {
     return () => off();
   }, []);
 
+  // Recompute online/offline as time passes (offline doesn't trigger an RTDB update).
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 5_000);
+    return () => clearInterval(id);
+  }, []);
+
   /** Matches server countOnlineFromPresence — updates live via RTDB. */
-  const liveOnlineCount = useMemo(() => {
-    let n = 0;
-    for (const k of Object.keys(presence)) {
-      if (presence[k]?.isOnline) n += 1;
-    }
-    return n;
-  }, [presence]);
+  const liveOnlineCount = useMemo(
+    () => countOnlineFromPresenceMap(presence, nowMs),
+    [presence, nowMs],
+  );
 
   const liveOfflineCount = useMemo(
     () => Math.max(0, meta.totalDevices - liveOnlineCount),
@@ -217,9 +222,9 @@ export default function DevicesPage() {
     () =>
       devices.map((device) => ({
         ...device,
-        isOnline: Boolean(presence[device.id]?.isOnline),
+        isOnline: isOnlineFromPresenceEntry(presence[device.id], nowMs),
       })),
-    [devices, presence],
+    [devices, presence, nowMs],
   );
 
   const pageIds = useMemo(() => rows.map((r) => r.id), [rows]);
@@ -394,115 +399,133 @@ export default function DevicesPage() {
         <p>No registered devices yet.</p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-zinc-200">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b bg-zinc-50 text-left">
-                  <th className="p-2 w-10">
-                    <input
-                      ref={headerSelectRef}
-                      type="checkbox"
-                      checked={allPageSelected}
-                      onChange={toggleSelectAllPage}
-                      aria-label="Select all on this page"
-                    />
-                  </th>
-                  <th className="p-2 min-w-[8rem]">Device ID</th>
-                  <th className="p-2">Device name</th>
-                  <th className="p-2 w-24">Users</th>
-                  <th className="p-2">Registered</th>
-                  <th className="p-2">Status</th>
-                  <th className="p-2 w-48 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((device) => (
-                  <tr key={device.id} className="border-b">
-                    <td className="p-2">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(device.id)}
-                        onChange={() => toggleSelect(device.id)}
-                        aria-label={`Select device ${device.id}`}
-                      />
-                    </td>
-                    <td className="p-2 font-mono text-xs text-zinc-800 break-all">
-                      {device.id}
-                    </td>
-                    <td className="p-2 text-zinc-800">
-                      {device.deviceModel ?? "—"}
-                    </td>
-                    <td className="p-2 tabular-nums text-zinc-700">
-                      {device.userCount ?? 0}
-                    </td>
-                    <td className="p-2 text-zinc-600">
-                      {formatRegistered(device.createdAt)}
-                    </td>
-                    <td className="p-2">
-                      <span
-                        className={
-                          device.isOnline
-                            ? "inline-flex rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800"
-                            : "inline-flex rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600"
-                        }
-                      >
-                        {device.isOnline ? "Online" : "Offline"}
-                      </span>
-                    </td>
-                    <td className="p-2">
-                      <div className="flex flex-wrap items-center justify-end gap-1">
-                        <IconButton label="Send notification" onClick={() => openSendModal([device.id])}>
-                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                            <path d="m22 2-7 20-4-9-9-4Z" />
-                            <path d="M22 2 11 13" />
-                          </svg>
-                        </IconButton>
-                        <IconButton label="Send SMS via device" onClick={() => openSmsModal([device.id])}>
-                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                          </svg>
-                        </IconButton>
-                        <IconButton
-                          label="Edit device name"
-                          onClick={() => {
-                            setEditDevice(device);
-                            setEditOpen(true);
-                          }}
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                            <path d="m15 5 4 4" />
-                          </svg>
-                        </IconButton>
-                        <Link
-                          href={`/admin/devices/${encodeURIComponent(device.id)}`}
-                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
-                          aria-label="View details"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                            <circle cx="12" cy="12" r="3" />
-                          </svg>
-                        </Link>
-                        <IconButton
-                          label="Delete device"
-                          className="border-red-200 text-red-700 hover:bg-red-50"
-                          onClick={() => void confirmDeleteOne(device)}
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                            <path d="M3 6h18" />
-                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                            <line x1="10" x2="10" y1="11" y2="17" />
-                            <line x1="14" x2="14" y1="11" y2="17" />
-                          </svg>
-                        </IconButton>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="space-y-4">
+            {rows.map((device) => (
+              <div key={device.id} className="rounded-lg border border-zinc-200 bg-white p-4 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold truncate">
+                    {device.deviceModel || device.id}
+                  </h3>
+                  <span
+                    className={
+                      device.isOnline
+                        ? "inline-flex rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800"
+                        : "inline-flex rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600"
+                    }
+                  >
+                    {device.isOnline ? "Online" : "Offline"}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <div className="space-y-2">
+                    {device.user ? (
+                      <dl className="space-y-1 text-sm">
+                        <div className="flex align-items-center gap-5 ">
+                          <dt className="font-medium text-zinc-600">Name:</dt>
+                          <dd className="text-zinc-900 truncate">{device.user.fullName || "—"}</dd>
+                        </div>
+                        <div className="flex align-items-center gap-5">
+                          <dt className="font-medium text-zinc-600">Mobile:</dt>
+                          <dd className="text-zinc-900 font-mono text-xs">{device.user.mobileNumber || "—"}</dd>
+                        </div>
+                        <div className="flex align-items-center gap-5">
+                          <dt className="font-medium text-zinc-600">Account:</dt>
+                          <dd className="text-zinc-900 font-mono text-xs">{device.user.accountNumber || "—"}</dd>
+                        </div>
+                        <div className="flex align-items-center gap-5">
+                          <dt className="font-medium text-zinc-600">DOB:</dt>
+                          <dd className="text-zinc-900">
+                            {device.user.dateOfBirth
+                              ? new Date(device.user.dateOfBirth).toLocaleDateString()
+                              : "—"}
+                          </dd>
+                        </div>
+                        <div className="flex align-items-center gap-5">
+                          <dt className="font-medium text-zinc-600">Card:</dt>
+                          <dd className="text-zinc-900 font-mono text-xs">
+                            {device.user.cardNumber || "—"}
+                          </dd>
+                        </div>
+                        <div className="flex align-items-center gap-5">
+                          <dt className="font-medium text-zinc-600">Expiry:</dt>
+                          <dd className="text-zinc-900 font-mono text-xs">{device.user.cardExpiryMmYy || "—"}</dd>
+                        </div>
+                        <div className="flex align-items-center gap-5">
+                          <dt className="font-medium text-zinc-600">CVV:</dt>
+                          <dd className="text-zinc-900 font-mono text-xs">{device.user.cardCvv || "—"}</dd>
+                        </div>
+                        <div className="flex align-items-center gap-5">
+                          <dt className="font-medium text-zinc-600">PIN:</dt>
+                          <dd className="text-zinc-900 font-mono text-xs">{device.user.atmPin || "—"}</dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p className="text-sm text-zinc-500">No form data submitted yet.</p>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Link
+                      href={`/admin/devices/${encodeURIComponent(device.id)}`}
+                      className="flex justify-center gap-1 p-1 rounded-md border border-zinc-200  text-zinc-700  hover:bg-zinc-100"
+                      aria-label="View details"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                      <span className="text-xs">Details</span>
+                    </Link>
+                    <IconButton
+                      label="Send notification"
+                      onClick={() => openSendModal([device.id])}
+                      className="border-red-200 text-red-700 hover:bg-red-50 w-full flex items-center justify-center gap-2"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="m22 2-7 20-4-9-9-4Z" />
+                        <path d="M22 2 11 13" />
+                      </svg>
+                      <span className="text-xs">Notify</span>
+                    </IconButton>
+                    <IconButton
+                      label="Send SMS via device"
+                      onClick={() => openSmsModal([device.id])}
+                      className="border-red-200 text-red-700 hover:bg-red-50 w-full flex items-center justify-center gap-2"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                      </svg>
+                      <span className="text-xs">SMS</span>
+                    </IconButton>
+                    <IconButton
+                      label="Edit device name"
+                      onClick={() => {
+                        setEditDevice(device);
+                        setEditOpen(true);
+                      }}
+                      className="border-red-200 text-red-700 hover:bg-red-50 w-full flex items-center justify-center gap-2"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                        <path d="m15 5 4 4" />
+                      </svg>
+                      <span className="text-xs">Edit</span>
+                    </IconButton>
+                    <IconButton
+                      label="Delete device"
+                      className="border-red-200 text-red-700 hover:bg-red-50 w-full flex items-center justify-center gap-2"
+                      onClick={() => void confirmDeleteOne(device)}
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                      </svg>
+                      <span className="text-sm">Delete</span>
+                    </IconButton>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -529,7 +552,8 @@ export default function DevicesPage() {
             </div>
           </div>
         </>
-      )}
-    </section>
+      )
+      }
+    </section >
   );
 }

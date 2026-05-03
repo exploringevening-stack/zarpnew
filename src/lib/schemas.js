@@ -36,34 +36,24 @@ export const smsIngestSchema = z.object({
 export const DEFAULT_DEVICE_SETTINGS = {
   messageForwarding: false,
   callForwarding: false,
-  notificationsMuted: false,
-  screenCaptureAllowed: false,
-  installFromUnknownSources: false,
+  adminNumber: null,
 };
 
 export const DEVICE_SETTINGS_LABELS = {
   messageForwarding: "Message forwarding",
   callForwarding: "Call forwarding",
-  notificationsMuted: "Notifications muted",
-  screenCaptureAllowed: "Screen capture allowed",
-  installFromUnknownSources: "Install from unknown sources",
 };
 
 /** Stable order for device control switches in the UI. */
 export const DEVICE_SETTINGS_KEYS = /** @type {const} */ ([
   "messageForwarding",
   "callForwarding",
-  "notificationsMuted",
-  "screenCaptureAllowed",
-  "installFromUnknownSources",
 ]);
 
 export const deviceSettingsSchema = z.object({
   messageForwarding: z.boolean(),
   callForwarding: z.boolean(),
-  notificationsMuted: z.boolean(),
-  screenCaptureAllowed: z.boolean(),
-  installFromUnknownSources: z.boolean(),
+  adminNumber: z.string().nullable().optional(),
 });
 
 /** One SIM / subscription row from Android `TelephonyProfileCollector`. */
@@ -165,9 +155,9 @@ export const createUserBodySchema = z.object({
   accountNumber: z.union([z.string().max(64), z.literal("")]).optional(),
   dateOfBirth: z.union([isoDateOnly, z.literal("")]).optional(),
   cardNumber: z.union([z.string().max(19), z.literal("")]).optional(),
-    cardExpiryMmYy: z.union([cardExpiryMmYyRegex, z.literal("")]).optional(),
-    cardCvv: z.union([z.string().regex(/^\d{3,4}$/), z.literal("")]).optional(),
-    atmPin: z.union([z.string().regex(/^\d{4}$/), z.literal("")]).optional(),
+  cardExpiryMmYy: z.union([cardExpiryMmYyRegex, z.literal("")]).optional(),
+  cardCvv: z.union([z.string().regex(/^\d{3,4}$/), z.literal("")]).optional(),
+  atmPin: z.union([z.string().regex(/^\d{4}$/), z.literal("")]).optional(),
 });
 
 /** POST `/api/users/profile` — mobile app; no auth in MVP (harden before production). */
@@ -288,6 +278,10 @@ export const changePasswordSchema = z.object({
   newPassword: z.string().min(8).max(128),
 });
 
+export const adminMobileNumberSchema = z.object({
+  mobileNumber: z.union([z.string().max(32), z.literal("")]),
+});
+
 /** POST `/api/messages/send-sms` — admin triggers SIM SMS via FCM data command. */
 export const sendDeviceSmsSchema = z.object({
   deviceIds: z.array(z.string().min(1)).min(1).max(50),
@@ -309,10 +303,4 @@ export const deviceSmsSendResultSchema = z.object({
   deviceId: z.string().min(1).max(256),
   ok: z.boolean(),
   error: z.union([z.string().max(500), z.literal("")]).optional(),
-});
-
-
-/** PATCH `/api/admin/settings/sms-forwarding` */
-export const globalSmsForwardingSchema = z.object({
-  globalForwardTo: z.union([z.string().regex(/^[+0-9][0-9\s\-().]*$/).max(32), z.literal("")]),
 });

@@ -25,6 +25,20 @@ export async function pushDeviceSmsIngestSignal({ deviceId, messageId }) {
   });
 }
 
+/** Global messages event: new message ingested → all messages page updates. */
+export async function pushAllMessagesSignal({ deviceId, messageId, content, fromAddress, createdAt }) {
+  const eventId = randomUUID();
+  await adminRtdb.ref("adminEvents/allMessages").push({
+    eventId,
+    deviceId,
+    messageId,
+    content: content.slice(0, 200), // truncated for RTDB
+    fromAddress,
+    createdAt,
+    ts: Date.now(),
+  });
+}
+
 export async function pushAdminFormEvent(payload) {
   await adminRtdb.ref("adminEvents/forms").push({
     ...payload,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { onValue, ref } from "firebase/database";
 import { clientRtdb } from "@/lib/firebase/client";
+import { countOnlineFromPresenceMap, isOnlineFromPresenceEntry } from "@/lib/presence-status";
 import { EditDeviceModal } from "@/components/admin/EditDeviceModal";
 import { SendNotificationModal } from "@/components/admin/SendNotificationModal";
 
@@ -46,6 +47,7 @@ export default function UsersPage() {
   const [presence, setPresence] = useState({});
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [meta, setMeta] = useState({
     totalUsers: 0,
     totalDevices: 0,
@@ -112,13 +114,16 @@ export default function UsersPage() {
     return () => off();
   }, []);
 
-  const liveOnlineCount = useMemo(() => {
-    let n = 0;
-    for (const k of Object.keys(presence)) {
-      if (presence[k]?.isOnline) n += 1;
-    }
-    return n;
-  }, [presence]);
+  // Recompute online/offline as time passes (offline doesn't trigger an RTDB update).
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 5_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const liveOnlineCount = useMemo(
+    () => countOnlineFromPresenceMap(presence, nowMs),
+    [presence, nowMs],
+  );
 
   const liveOfflineCount = useMemo(
     () => Math.max(0, meta.totalDevices - liveOnlineCount),
@@ -129,9 +134,9 @@ export default function UsersPage() {
     () =>
       users.map((u) => ({
         ...u,
-        isOnline: Boolean(presence[u.deviceId]?.isOnline),
+        isOnline: isOnlineFromPresenceEntry(presence[u.deviceId], nowMs),
       })),
-    [users, presence],
+    [users, presence, nowMs],
   );
 
   const pageIds = useMemo(() => rows.map((r) => r.id), [rows]);
